@@ -1,0 +1,41 @@
+
+{
+  "name": "anwesenheitsliste",
+  "version": "1.0.0",
+  "description": "Anwesenheitsmeldungen je Teilnehmer",
+  "main": "main.js",
+  "author": "Anwesenheitsliste",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win portable",
+    "build-installer": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "docx": "^9.5.1",
+    "electron": "^35.1.5",
+    "jszip": "^3.10.1",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "de.anwesenheitsliste.app",
+    "productName": "Anwesenheitsliste",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "index.html",
+      "app.js",
+      "main.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ]
+    }
+  }
+}
