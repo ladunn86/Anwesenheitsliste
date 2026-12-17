@@ -1,140 +1,157 @@
 
 "use strict";
 
-// Anwesenheitsmeldungen je Teilnehmer
-// Grundstruktur – weitere Funktionen folgen.
-
 const state = {
   workbook: null,
-  participants: [],
-  currentIndex: 0
+  months: [],
+  selectedMonths: new Set()
 };
 
-const elements = {
-  excelInput: document.getElementById("excelInput"),
-  excelStatus: document.getElementById("excelStatus"),
-  overview: document.getElementById("overview"),
-  ortInput: document.getElementById("ortInput"),
-  datumInput: document.getElementById("datumInput"),
-  umfangInput: document.getElementById("umfangInput"),
-  participantSelect: document.getElementById("participantSelect"),
-  prevBtn: document.getElementById("prevBtn"),
-  nextBtn: document.getElementById("nextBtn"),
-  invoiceInput: document.getElementById("invoiceInput"),
-  attGrid: document.getElementById("attGrid"),
-  sumBox: document.getElementById("sumBox"),
-  tnStatus: document.getElementById("tnStatus"),
-  previewBox: document.getElementById("previewBox"),
-  singleBtn: document.getElementById("singleBtn"),
-  exportAllBtn: document.getElementById("exportAllBtn")
-};
+const excelInput = document.getElementById("excelInput");
+const excelStatus = document.getElementById("excelStatus");
+const overview = document.getElementById("overview");
 
-function setStatus(element, message) {
-  if (element) element.textContent = message;
+function showStatus(message, type = "info") {
+  excelStatus.textContent = message;
+  excelStatus.className = `status ${type}`;
 }
 
-function initializeApp() {
-  if (!elements.excelInput) {
-    console.error("Excel-Uploadfeld wurde nicht gefunden.");
-    return;
-  }
-
-  elements.excelInput.addEventListener("change", handleExcelUpload);
-
-  if (elements.prevBtn) {
-    elements.prevBtn.addEventListener("click", showPreviousParticipant);
-  }
-
-  if (elements.nextBtn) {
-    elements.nextBtn.addEventListener("click", showNextParticipant);
-  }
-
-  if (elements.participantSelect) {
-    elements.participantSelect.addEventListener("change", event => {
-      state.currentIndex = Number(event.target.value);
-      renderCurrentParticipant();
-    });
-  }
-
-  setStatus(elements.excelStatus, "Bitte zuerst die Excel-Datei auswählen.");
+function getMonthSheets(workbook) {
+  return workbook.SheetNames
+    .map(name => ({
+      name,
+      match: name.match(/\bM(\d+)\b/i)
+    }))
+    .filter(sheet => sheet.match)
+    .map(sheet => ({
+      name: sheet.name,
+      number: Number(sheet.match[1])
+    }))
+    .sort((a, b) => a.number - b.number);
 }
 
-async function handleExcelUpload(event) {
-  const file = event.target.files?.[0];
+excelInput.addEventListener("change", async event => {
+  const file = event.target.files[0];
   if (!file) return;
 
-  if (!window.XLSX) {
-    setStatus(elements.excelStatus, "Fehler: Die Excel-Bibliothek wurde nicht geladen.");
-    return;
-  }
-
   try {
-    setStatus(elements.excelStatus, "Excel-Datei wird eingelesen …");
-
-    const buffer = await file.arrayBuffer();
-    state.workbook = XLSX.read(buffer, { type: "array" });
-
-    const sheetNames = state.workbook.SheetNames || [];
-
-    if (sheetNames.length === 0) {
-      throw new Error("Die Excel-Datei enthält keine Tabellenblätter.");
+    if (!window.XLSX) {
+      throw new Error("Die Excel-Bibliothek wurde nicht geladen.");
     }
 
-    state.participants = [];
-    state.currentIndex = 0;
+    showStatus("Excel-Datei wird eingelesen …");
 
-    setStatus(
-      elements.excelStatus,
-      `Datei geladen: ${file.name} (${sheetNames.length} Tabellenblätter).`
+    const buffer = await file.arrayBuffer();
+
+    state.workbook = XLSX.read(buffer, {
+      type: "array",
+      cellDates: true
+    });
+
+    state.months = getMonthSheets(state.workbook);
+    state.selectedMonths.clear();
+
+    if (state.months.length === 0) {
+      throw new Error("Keine Monatsblätter M1, M2 usw. gefunden.");
+    }
+
+    renderMonthSelection();
+
+    showStatus(
+      `${file.name} erfolgreich geladen. ${state.months.length} Monatsblätter gefunden.`,
+      "ok"
     );
 
-    renderOverview();
   } catch (error) {
     console.error(error);
-    setStatus(elements.excelStatus, `Fehler beim Einlesen: ${error.message}`);
+    showStatus(error.message, "bad");
   }
+});
+
+function renderMonthSelection() {
+  overview.innerHTML = "";
+
+  const heading = document.createElement("h3");
+  heading.textContent = "Welche Monate sollen verarbeitet werden?";
+  overview.appendChild(heading);
+
+  const controls = document.createElement("div");
+
+  const selectAll = document.createElement("button");
+  selectAll.textContent = "Alle auswählen";
+  selectAll.type = "button";
+  selectAll.addEventListener("click", () => {
+    state.months.forEach(month =>
+      state.selectedMonths.add(month.name)
+    );
+    updateCheckboxes();
+  });
+
+  const clearAll = document.createElement("button");
+  clearAll.textContent = "Auswahl löschen";
+  clearAll.type = "button";
+  clearAll.style.marginLeft = "8px";
+  clearAll.addEventListener("click", () => {
+    state.selectedMonths.clear();
+    updateCheckboxes();
+  });
+
+  controls.append(selectAll, clearAll);
+  overview.appendChild(controls);
+
+  const list = document.createElement("div");
+  list.style.display = "grid";
+  list.style.gridTemplateColumns = "repeat(auto-fit, minmax(110px, 1fr))";
+  list.style.gap = "8px";
+  list.style.marginTop = "15px";
+
+  state.months.forEach(month => {
+    const label = document.createElement("label");
+    label.style.padding = "9px";
+    label.style.border = "1px solid #e2e5ea";
+    label.style.borderRadius = "8px";
+    label.style.cursor = "pointer";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = month.name;
+    checkbox.checked = state.selectedMonths.has(month.name);
+
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) {
+        state.selectedMonths.add(month.name);
+      } else {
+        state.selectedMonths.delete(month.name);
+      }
+      updateSelectionInfo();
+    });
+
+    label.append(checkbox, ` Monat M${month.number}`);
+    list.appendChild(label);
+  });
+
+  overview.appendChild(list);
+
+  const info = document.createElement("p");
+  info.id = "monthSelectionInfo";
+  info.className = "hint";
+  overview.appendChild(info);
+
+  updateSelectionInfo();
 }
 
-function renderOverview() {
-  if (!elements.overview) return;
+function updateCheckboxes() {
+  overview.querySelectorAll('input[type="checkbox"]').forEach(box => {
+    box.checked = state.selectedMonths.has(box.value);
+  });
 
-  elements.overview.textContent =
-    `Excel-Datei erfolgreich geladen. Tabellenblätter: ${state.workbook.SheetNames.join(", ")}`;
+  updateSelectionInfo();
 }
 
-function showPreviousParticipant() {
-  if (state.currentIndex > 0) {
-    state.currentIndex--;
-    renderCurrentParticipant();
-  }
+function updateSelectionInfo() {
+  const info = document.getElementById("monthSelectionInfo");
+  if (!info) return;
+
+  info.textContent =
+    `${state.selectedMonths.size} von ${state.months.length} Monaten ausgewählt.`;
 }
-
-function showNextParticipant() {
-  if (state.currentIndex < state.participants.length - 1) {
-    state.currentIndex++;
-    renderCurrentParticipant();
-  }
-}
-
-function renderCurrentParticipant() {
-  if (!state.participants.length) {
-    setStatus(elements.tnStatus, "Noch keine Teilnehmerdaten vorhanden.");
-    return;
-  }
-
-  const participant = state.participants[state.currentIndex];
-
-  if (elements.participantSelect) {
-    elements.participantSelect.value = String(state.currentIndex);
-  }
-
-  setStatus(
-    elements.tnStatus,
-    `Teilnehmer ${state.currentIndex + 1} von ${state.participants.length}`
-  );
-
-  console.log("Aktueller Teilnehmer:", participant);
-}
-
-// Programmstart
-document.addEventListener("DOMContentLoaded", initializeApp);
