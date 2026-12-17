@@ -2,10 +2,11 @@
   "name": "anwesenheitsliste",
   "version": "1.0.0",
   "description": "Anwesenheitsmeldungen je Teilnehmer",
+  "author": "Anwesenheitsliste",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win"
+    "build": "electron-builder --win --publish never"
   },
   "dependencies": {
     "docx": "^9.5.1",
@@ -30,7 +31,12 @@
       "node_modules/**/*"
     ],
     "win": {
-      "target": "nsis"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
     }
   }
 }
