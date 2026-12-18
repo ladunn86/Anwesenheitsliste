@@ -17,12 +17,16 @@
   --accent-dark: #162a4c;
   --ok-bg: #ecfdf5;
   --ok-fg: #047857;
+  --ok-border: #a7f3d0;
   --warn-bg: #fffbeb;
   --warn-fg: #92400e;
+  --warn-border: #fde68a;
   --bad-bg: #fef2f2;
   --bad-fg: #b91c1c;
+  --bad-border: #fecaca;
   --info-bg: #eff6ff;
   --info-fg: #1d4ed8;
+  --info-border: #bfdbfe;
 }
 
 * {
@@ -31,7 +35,7 @@
 
 body {
   margin: 0;
-  font-family: "Segoe UI", Arial, sans-serif;
+  font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
@@ -39,7 +43,7 @@ body {
 
 header {
   padding: 28px 24px 8px;
-  max-width: 1400px;
+  max-width: 1180px;
   margin: 0 auto;
 }
 
@@ -55,7 +59,7 @@ header p {
 }
 
 main {
-  max-width: 1400px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 8px 24px 60px;
 }
@@ -104,25 +108,74 @@ input[type="file"] {
 .status.ok {
   background: var(--ok-bg);
   color: var(--ok-fg);
+  border-color: var(--ok-border);
   display: block;
 }
 
 .status.warn {
   background: var(--warn-bg);
   color: var(--warn-fg);
+  border-color: var(--warn-border);
   display: block;
 }
 
 .status.bad {
   background: var(--bad-bg);
   color: var(--bad-fg);
+  border-color: var(--bad-border);
   display: block;
 }
 
 .status.info {
   background: var(--info-bg);
   color: var(--info-fg);
+  border-color: var(--info-border);
   display: block;
+}
+
+.table-wrap {
+  max-height: 300px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-top: 10px;
+}
+
+table.list {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+
+table.list th,
+table.list td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+table.list thead th {
+  position: sticky;
+  top: 0;
+  background: #f9fafb;
+}
+
+table.list td.n,
+table.list th.n {
+  text-align: right;
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 14px;
+  font-size: 14px;
+  margin-top: 10px;
+}
+
+.meta span:nth-child(odd) {
+  color: var(--muted);
 }
 
 .hint {
@@ -132,9 +185,9 @@ input[type="file"] {
 
 .fields2 {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr 1fr;
   gap: 14px;
-  max-width: 750px;
+  max-width: 620px;
 }
 
 .field-label {
@@ -149,7 +202,7 @@ input[type="file"] {
   display: block;
   width: 100%;
   margin-top: 4px;
-  padding: 9px 10px;
+  padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--border);
   font-size: 14px;
@@ -170,7 +223,6 @@ input[type="file"] {
   border-radius: 8px;
   border: 1px solid var(--border);
   min-width: 300px;
-  max-width: 100%;
 }
 
 .nav button {
@@ -189,7 +241,7 @@ input[type="file"] {
 
 .review-grid {
   display: grid;
-  grid-template-columns: minmax(340px, 440px) minmax(0, 1fr);
+  grid-template-columns: 440px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -197,29 +249,6 @@ input[type="file"] {
 @media (max-width: 1000px) {
   .review-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 600px) {
-  header {
-    padding: 20px 14px 8px;
-  }
-
-  main {
-    padding: 8px 14px 40px;
-  }
-
-  section.card {
-    padding: 16px;
-  }
-
-  .fields2 {
-    grid-template-columns: 1fr;
-  }
-
-  .nav select {
-    min-width: 0;
-    width: 100%;
   }
 }
 
@@ -233,32 +262,60 @@ table.att {
 table.att th {
   background: #e8eef4;
   font-weight: 600;
-  padding: 6px 4px;
+  padding: 4px;
   border: 1px solid #c9d2dd;
 }
 
 table.att td {
   border: 1px solid #c9d2dd;
-  padding: 4px;
+  padding: 3px;
   text-align: center;
+  vertical-align: top;
+}
+
+table.att td.kw {
+  background: #e8eef4;
+  font-weight: 600;
   vertical-align: middle;
+}
+
+table.att td.off {
+  background: #efefef;
+  color: #a0a0a0;
+}
+
+table.att .d {
+  display: block;
+  font-size: 11px;
+  color: #555;
 }
 
 table.att select {
   width: 100%;
-  min-width: 55px;
   font-size: 13px;
   font-weight: 600;
-  padding: 4px 2px;
+  padding: 2px 0;
   border: 1px solid #d5dbe3;
   border-radius: 4px;
   text-align: center;
-  background: white;
+}
+
+table.att select.miss {
+  background: #fff6e0;
+  border-color: #f0d48a;
+}
+
+table.att select.fz {
+  color: #b00000;
+}
+
+table.att select.changed {
+  outline: 2px solid #2563eb;
 }
 
 .sum {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
   margin-top: 12px;
   font-size: 12.5px;
@@ -267,7 +324,7 @@ table.att select {
 .sum div {
   background: #f4f6f9;
   border-radius: 6px;
-  padding: 7px 8px;
+  padding: 6px 8px;
 }
 
 .sum b {
@@ -318,46 +375,21 @@ table.att select {
 }
 
 .hidden {
-  display: none !important;
+  display: none;
 }
 
-#exportResult,
-#singleResult {
-  margin-top: 10px;
-  font-size: 13.5px;
-}
-
-.month-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 8px;
-  margin: 12px 0;
-}
-
-.month-option {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  background: #fff;
+.resetlink {
+  font-size: 12.5px;
+  color: var(--info-fg);
+  background: none;
+  border: 0;
+  padding: 0;
   cursor: pointer;
+  text-decoration: underline;
 }
 
-.month-option:hover {
-  border-color: var(--accent);
-}
-
-.month-option input {
-  accent-color: var(--accent);
-}
-
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
+.error {
+  color: var(--bad-fg);
 }
 </style>
 </head>
@@ -367,22 +399,21 @@ select:focus-visible {
 <header>
   <h1>📋 Anwesenheitsmeldungen je Teilnehmer</h1>
   <p>
-    Aus der BA-Anwesenheitsliste entsteht pro Teilnehmer ein eigenes
-    Word-Dokument mit Anwesenheitsübersicht, Unterschrift und Stempel.
     Die Verarbeitung erfolgt lokal auf diesem Rechner.
+    Teilnehmerdaten werden nicht ins Internet übertragen.
+    Aus der BA-Anwesenheitsliste entsteht pro Teilnehmer ein eigenes
+    Word-Dokument mit Unterschrift und Stempel des Trägers sowie
+    Gegenzeichnung des Teilnehmers.
   </p>
 </header>
 
 <main>
 
   <section class="card">
-    <h2>
-      <span class="step-num">1</span>
-      Anwesenheitsliste hochladen
-    </h2>
+    <h2><span class="step-num">1</span>Anwesenheitsliste hochladen</h2>
 
     <p class="hint">
-      BA-Anwesenheitsliste (.xlsm oder .xlsx) mit den Monatsblättern
+      BA-Anwesenheitsliste (.xlsm, .xlsx) mit den Blättern
       „1. Maßnahmemonat M1“, „M2“ usw.
     </p>
 
@@ -393,19 +424,14 @@ select:focus-visible {
     >
 
     <div id="excelStatus" class="status"></div>
-
     <div id="overview"></div>
   </section>
 
   <section class="card hidden" id="step2">
-    <h2>
-      <span class="step-num">2</span>
-      Angaben für alle Teilnehmer
-    </h2>
+    <h2><span class="step-num">2</span>Angaben für alle Teilnehmer</h2>
 
     <p class="hint">
-      Diese Angaben gelten für alle erzeugten Word-Dokumente.
-      Leere Felder können handschriftlich ergänzt werden.
+      Optional. Leer lassen = wird handschriftlich ausgefüllt.
     </p>
 
     <div class="fields2">
@@ -429,7 +455,7 @@ select:focus-visible {
       </label>
 
       <label class="field-label">
-        Umfang je Maßnahmetag
+        Umfang je Maßnahmetag (steht in jedem Tagesfeld)
         <input
           type="text"
           id="umfangInput"
@@ -441,129 +467,74 @@ select:focus-visible {
   </section>
 
   <section class="card hidden" id="step3">
-    <h2>
-      <span class="step-num">3</span>
-      Teilnehmer einzeln prüfen und korrigieren
-    </h2>
+    <h2><span class="step-num">3</span>Teilnehmer einzeln prüfen und korrigieren</h2>
 
     <div class="nav">
-
-      <button
-        type="button"
-        id="prevBtn"
-        title="Vorheriger Teilnehmer"
-      >
-        ◀
-      </button>
-
+      <button id="prevBtn" title="Vorheriger Teilnehmer">◀</button>
       <select id="participantSelect"></select>
-
-      <button
-        type="button"
-        id="nextBtn"
-        title="Nächster Teilnehmer"
-      >
-        ▶
-      </button>
-
+      <button id="nextBtn" title="Nächster Teilnehmer">▶</button>
     </div>
 
     <div class="review-grid">
 
       <div>
-
         <label class="field-label">
-          Rechnungsnummer
+          Rechnungsnummer (erscheint als „Anlage zur Rechnung Nr.“)
           <input
             type="text"
             id="rechnungInput"
-            placeholder="Leer = Linie zum Ausfüllen"
+            placeholder="leer = Linie zum Ausfüllen"
           >
         </label>
 
-        <p class="hint">
-          Anwesenheitskorrekturen gelten nur für das erzeugte Dokument.
-          Die Excel-Datei wird nicht verändert.
-        </p>
+        <div class="hint">
+          Anwesenheit – Korrekturen gelten nur für dieses Dokument,
+          die Excel-Datei bleibt unverändert.
+        </div>
 
         <div id="attGrid"></div>
-
         <div id="sumBox"></div>
-
         <div id="tnStatus" class="status"></div>
-
       </div>
 
       <div>
+        <div id="previewBox" class="docx-render-box"></div>
 
-        <div
-          id="previewBox"
-          class="docx-render-box"
-        >
-          <p class="hint" style="padding:16px">
-            Die Word-Vorschau wird hier angezeigt.
-          </p>
-        </div>
-
-        <div style="margin-top:12px">
-          <button
-            type="button"
-            class="btn primary"
-            id="singleBtn"
-          >
+        <div style="margin-top:12px;">
+          <button class="btn primary" id="singleBtn">
             ⬇ Dieses Dokument herunterladen
           </button>
         </div>
 
         <div id="singleResult"></div>
-
       </div>
 
     </div>
   </section>
 
   <section class="card hidden" id="step4">
-
-    <h2>
-      <span class="step-num">4</span>
-      Alle Teilnehmer exportieren
-    </h2>
+    <h2><span class="step-num">4</span>Alle Teilnehmer exportieren</h2>
 
     <p class="hint">
-      Für jeden Teilnehmer wird ein eigenes Word-Dokument erstellt.
-      Alle Dokumente werden anschließend in einer ZIP-Datei gesammelt.
+      Ein Word-Dokument pro Teilnehmer, gesammelt in einer ZIP-Datei.
     </p>
 
-    <button
-      type="button"
-      class="btn primary"
-      id="exportAllBtn"
-    >
+    <button class="btn primary" id="exportAllBtn">
       📦 Alle als ZIP exportieren
     </button>
 
     <div id="exportResult"></div>
-
   </section>
 
 </main>
 
-<!-- Ausschließlich lokale Bibliotheken; keine CDN-Verbindungen. -->
+<!-- Alle Bibliotheken werden ausschließlich lokal geladen. -->
 <script src="./libs/xlsx.full.min.js"></script>
 <script src="./libs/jszip.min.js"></script>
 <script src="./libs/docx-preview.min.js"></script>
 
 <script>
 (function () {
-  /*
-   * docx-preview stellt je nach Build sein API unter
-   * window.docx bereit. Wir speichern es unter einem
-   * eigenen Namen, damit keine Verwechslung entsteht.
-   */
-  if (window.docx && typeof window.docx.renderAsync === "function") {
-    window.docxPreview = window.docx;
-  }
-
   const missing = [];
 
   if (!window.XLSX) {
@@ -574,43 +545,28 @@ select:focus-visible {
     missing.push("libs/jszip.min.js");
   }
 
-  if (
-    !window.docxPreview ||
-    typeof window.docxPreview.renderAsync !== "function"
-  ) {
+  if (!window.docx || typeof window.docx.renderAsync !== "function") {
     missing.push("libs/docx-preview.min.js");
   }
 
   if (missing.length) {
-    document.addEventListener("DOMContentLoaded", function () {
-      const element = document.getElementById("excelStatus");
+    const message =
+      "Folgende lokale Bibliotheken fehlen oder konnten nicht geladen werden: " +
+      missing.join(", ");
 
-      if (element) {
-        element.className = "status bad";
-        element.textContent =
-          "Folgende lokale Bibliotheken fehlen oder konnten nicht geladen werden: " +
-          missing.join(", ");
-      }
-    });
+    const element = document.getElementById("excelStatus");
+    element.textContent = message;
+    element.className = "status bad";
 
+    console.error(message);
     return;
   }
 
-  const script = document.createElement("script");
-  script.src = "./app.js";
-  script.onerror = function () {
-    const element = document.getElementById("excelStatus");
-
-    if (element) {
-      element.className = "status bad";
-      element.textContent =
-        "Die Datei app.js konnte nicht geladen werden.";
-    }
-  };
-
-  document.body.appendChild(script);
+  window.docxPreview = window.docx;
 })();
 </script>
+
+<script src="./app.js"></script>
 
 </body>
 </html>
