@@ -1,3 +1,5 @@
-window.XLSX = require("xlsx");
-window.JSZip = require("jszip");
-window.docx = require("docx");
+
+"use strict";
+
+// Die Anwendung verwendet derzeit Node.js direkt über Electron.
+// Diese Datei bleibt als schlanker Preload-Einstiegspunkt bestehen.
