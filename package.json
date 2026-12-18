@@ -8,8 +8,8 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win",
-    "dist": "electron-builder --win"
+    "build": "electron-builder --win --publish never",
+    "dist": "electron-builder --win --publish never"
   },
   "devDependencies": {
     "electron": "^35.0.0",
