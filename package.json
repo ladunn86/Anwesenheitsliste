@@ -1,10 +1,9 @@
-
 {
   "name": "anwesenheitsliste",
   "version": "1.0.0",
   "description": "Anwesenheitsmeldungen je Teilnehmer",
   "main": "main.js",
-  "author": " ",
+  "author": "",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
