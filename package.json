@@ -1,3 +1,4 @@
+
 {
   "name": "anwesenheitsliste",
   "version": "1.0.0",
@@ -7,6 +8,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
+    "build": "electron-builder --win",
     "dist": "electron-builder --win"
   },
   "devDependencies": {
