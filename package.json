@@ -28,6 +28,7 @@
       "app.js",
       "main.js",
       "preload.js",
+      "Anwesenheitsmeldung.docx",
       "node_modules/**/*"
     ],
     "win": {
