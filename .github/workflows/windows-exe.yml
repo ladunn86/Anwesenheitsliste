@@ -1,1 +1,50 @@
 
+name: Windows EXE erstellen
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Repository herunterladen
+        uses: actions/checkout@v4
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Lokale Bibliotheken bereitstellen
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path libs | Out-Null
+
+          Invoke-WebRequest "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" -OutFile "libs/xlsx.full.min.js"
+
+          Invoke-WebRequest "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" -OutFile "libs/jszip.min.js"
+
+          Invoke-WebRequest "https://cdn.jsdelivr.net/npm/docx-preview@0.3.6/dist/docx-preview.min.js" -OutFile "libs/docx-preview.min.js"
+
+      - name: Abhängigkeiten installieren
+        run: npm install
+
+      - name: Windows EXE erstellen
+        run: npm run build
+
+      - name: EXE als Download bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: Anwesenheitsmeldungen-Windows-Setup
+          path: dist/*Setup*.exe
+          if-no-files-found: error
+          retention-days: 30
