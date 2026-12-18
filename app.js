@@ -3,13 +3,8 @@
 
 /*
  * ANWESENHEITSMELDUNGEN JE TEILNEHMER
- *
- * - Excel-Datei auswählen
- * - Maßnahmemonate auswählen
- * - Teilnehmerdaten und Anwesenheit einlesen
- * - Anwesenheit einzeln korrigieren
- * - Original-Word-Vorlage befüllen
- * - Einzelne Word-Dateien oder ZIP exportieren
+ * Excel einlesen, Monate auswählen, Teilnehmer prüfen,
+ * Word-Dateien einzeln oder gesammelt als ZIP exportieren.
  */
 
 const state = {
@@ -17,20 +12,16 @@ const state = {
   months: [],
   selectedMonths: [],
   participants: [],
-  currentIndex: 0,
-  previewVersion: 0
+  currentIndex: 0
 };
 
 const $ = id => document.getElementById(id);
 
-const ATTENDANCE_CODES = ["A", "E", "UE", "K", "S", "F", "U"];
-
 function status(id, message, type = "info") {
-  const element = $(id);
-  if (!element) return;
-
-  element.textContent = message;
-  element.className = "status " + type;
+  const el = $(id);
+  if (!el) return;
+  el.textContent = message;
+  el.className = "status " + type;
 }
 
 function show(id) {
@@ -41,69 +32,33 @@ function hide(id) {
   $(id)?.classList.add("hidden");
 }
 
-function cell(sheet, row, column) {
-  if (!sheet || !window.XLSX) return "";
-
-  const address = XLSX.utils.encode_cell({
-    r: row - 1,
-    c: column - 1
-  });
-
-  const value = sheet[address];
-
-  return value && value.v !== undefined ? value.v : "";
+function cell(ws, row, col) {
+  const value = ws?.[XLSX.utils.encode_cell({ r: row - 1, c: col - 1 })];
+  return value ? value.v : "";
 }
 
 function text(value) {
-  if (value === null || value === undefined) return "";
-  return String(value).trim();
+  return String(value ?? "").trim();
 }
 
 function dateValue(value) {
-  if (value instanceof Date && !isNaN(value.getTime())) {
-    return new Date(
-      value.getFullYear(),
-      value.getMonth(),
-      value.getDate()
-    );
-  }
+  if (value instanceof Date && !isNaN(value)) return value;
 
   if (typeof value === "number" && value > 0) {
     const parsed = XLSX.SSF.parse_date_code(value);
-
-    if (parsed && parsed.y >= 1900) {
-      return new Date(
-        parsed.y,
-        parsed.m - 1,
-        parsed.d
-      );
+    if (parsed && parsed.y >= 1901) {
+      return new Date(parsed.y, parsed.m - 1, parsed.d);
     }
   }
 
   if (typeof value === "string" && value.trim()) {
-    const input = value.trim();
-
-    const germanDate = input.match(
-      /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/
-    );
-
-    if (germanDate) {
-      return new Date(
-        Number(germanDate[3]),
-        Number(germanDate[2]) - 1,
-        Number(germanDate[1])
-      );
+    const match = value.trim().match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    if (match) {
+      return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]));
     }
 
-    const parsed = new Date(input);
-
-    if (!isNaN(parsed.getTime())) {
-      return new Date(
-        parsed.getFullYear(),
-        parsed.getMonth(),
-        parsed.getDate()
-      );
-    }
+    const parsed = new Date(value);
+    if (!isNaN(parsed)) return parsed;
   }
 
   return null;
@@ -111,125 +66,34 @@ function dateValue(value) {
 
 function formatDate(value) {
   const date = dateValue(value);
-
-  if (!date) return text(value);
-
-  return date.toLocaleDateString("de-DE");
-}
-
-function formatDateShort(date) {
-  return date.toLocaleDateString("de-DE", {
-    day: "2-digit",
-    month: "2-digit"
-  });
+  return date ? date.toLocaleDateString("de-DE") : text(value);
 }
 
 function getMonthSheets(workbook) {
   return workbook.SheetNames
     .map(name => {
-      /*
-       * Das erste Blatt heißt:
-       * "1. Maßnahmemonat M1"
-       *
-       * Die folgenden Blätter heißen:
-       * "M2", "M3", ... "M37"
-       */
-      const match = name.match(/(?:^|\s)M(\d+)$/i);
-
-      if (!match) return null;
-
-      return {
-        name,
-        number: Number(match[1])
-      };
+      const match = name.match(/\bM(\d+)\b/i);
+      return match ? { name, number: Number(match[1]) } : null;
     })
     .filter(Boolean)
     .sort((a, b) => a.number - b.number);
 }
 
-function getMeasureStartDate() {
-  const firstSheet =
-    state.workbook?.Sheets?.["1. Maßnahmemonat M1"];
-
-  if (!firstSheet) return null;
-
-  /*
-   * In der BA-Excel-Vorlage:
-   * F7 = Beginn der Maßnahme
-   * G7 = Ende der Maßnahme
-   * F8 = daraus berechneter Monat
-   *
-   * F7 ist das Eingabefeld.
-   * Die Formel in F8 wird hier nicht benötigt.
-   */
-  return dateValue(cell(firstSheet, 7, 6));
-}
-
-function getMeasureEndDate() {
-  const firstSheet =
-    state.workbook?.Sheets?.["1. Maßnahmemonat M1"];
-
-  if (!firstSheet) return null;
-
-  return dateValue(cell(firstSheet, 7, 7));
-}
-
-function getMonthStartDate(monthNumber) {
-  const measureStart = getMeasureStartDate();
-
-  if (!measureStart) return null;
-
-  return new Date(
-    measureStart.getFullYear(),
-    measureStart.getMonth() + monthNumber - 1,
-    1
-  );
-}
-
 function renderMonthSelection() {
   const overview = $("overview");
-
   if (!overview) return;
 
   overview.innerHTML = `
     <div style="margin-top:16px">
       <h3>Maßnahmemonate auswählen</h3>
-
-      <p class="hint">
-        Wähle die Monate aus, für die Anwesenheitsmeldungen
-        erstellt werden sollen.
-      </p>
-
-      <div style="
-        display:flex;
-        gap:8px;
-        flex-wrap:wrap;
-        margin-bottom:12px
-      ">
-        <button type="button" id="selectAllMonths">
-          Alle auswählen
-        </button>
-
-        <button type="button" id="clearMonths">
-          Auswahl löschen
-        </button>
+      <p class="hint">Du kannst einen oder mehrere Monate auswählen.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button type="button" id="selectAllMonths">Alle auswählen</button>
+        <button type="button" id="clearMonths">Auswahl löschen</button>
       </div>
-
-      <div id="monthList" style="
-        display:grid;
-        grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
-        gap:8px
-      "></div>
-
+      <div id="monthList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px"></div>
       <p id="monthCount" class="hint"></p>
-
-      <button
-        type="button"
-        class="btn primary"
-        id="continueBtn"
-      >
-        Weiter zur Teilnehmerliste
-      </button>
+      <button type="button" class="btn primary" id="continueBtn">Weiter zur Teilnehmerliste</button>
     </div>
   `;
 
@@ -237,18 +101,10 @@ function renderMonthSelection() {
 
   state.months.forEach(month => {
     const label = document.createElement("label");
-
-    label.style.cssText = `
-      border:1px solid #d9dee7;
-      border-radius:8px;
-      padding:10px;
-      display:flex;
-      gap:8px;
-      align-items:center;
-    `;
+    label.style.cssText =
+      "border:1px solid #d9dee7;border-radius:8px;padding:10px;display:flex;gap:8px;align-items:center";
 
     const checkbox = document.createElement("input");
-
     checkbox.type = "checkbox";
     checkbox.value = month.name;
     checkbox.checked = state.selectedMonths.includes(month.name);
@@ -259,27 +115,17 @@ function renderMonthSelection() {
           state.selectedMonths.push(month.name);
         }
       } else {
-        state.selectedMonths =
-          state.selectedMonths.filter(
-            name => name !== month.name
-          );
+        state.selectedMonths = state.selectedMonths.filter(x => x !== month.name);
       }
-
       updateMonthCount();
     });
 
-    label.append(
-      checkbox,
-      document.createTextNode(month.name)
-    );
-
+    label.append(checkbox, document.createTextNode(month.name));
     list.appendChild(label);
   });
 
   $("selectAllMonths").onclick = () => {
-    state.selectedMonths =
-      state.months.map(month => month.name);
-
+    state.selectedMonths = state.months.map(month => month.name);
     renderMonthSelection();
   };
 
@@ -289,119 +135,55 @@ function renderMonthSelection() {
   };
 
   $("continueBtn").onclick = loadSelectedMonths;
-
   updateMonthCount();
 }
 
 function updateMonthCount() {
-  const element = $("monthCount");
-
-  if (!element) return;
-
-  element.textContent =
-    `${state.selectedMonths.length} von ` +
-    `${state.months.length} Monaten ausgewählt`;
+  const el = $("monthCount");
+  if (el) {
+    el.textContent =
+      `${state.selectedMonths.length} von ${state.months.length} Monaten ausgewählt`;
+  }
 }
 
 function readParticipants(sheetName) {
-  const sheet = state.workbook.Sheets[sheetName];
-
-  if (!sheet) return [];
-
-  const monthInfo = state.months.find(
-    month => month.name === sheetName
-  );
-
-  if (!monthInfo) return [];
-
-  const monthNumber = monthInfo.number;
-  const monthStart = getMonthStartDate(monthNumber);
-
-  if (!monthStart) {
-    throw new Error(
-      "Das Maßnahmebeginn-Datum fehlt.\n\n" +
-      "Bitte trage im Excel-Blatt " +
-      "„1. Maßnahmemonat M1“ in Zelle F7 " +
-      "den Beginn der Maßnahme ein und speichere die Excel-Datei."
-    );
-  }
-
-  const year = monthStart.getFullYear();
-  const month = monthStart.getMonth();
-
-  const daysInMonth = new Date(
-    year,
-    month + 1,
-    0
-  ).getDate();
+  const worksheet = state.workbook.Sheets[sheetName];
+  if (!worksheet) return [];
 
   const participants = [];
 
-  /*
-   * Teilnehmerbereich der BA-Vorlage:
-   * Zeilen 14 bis 113
-   *
-   * B = Name
-   * C = Vorname
-   * D = Org.Z./Berater
-   * E = Geschlecht
-   * F = Kundennummer
-   * G = Beginn
-   * H = Ende
-   * I bis AM = Tagesfelder
-   */
-
   for (let row = 14; row <= 113; row++) {
-    const name = text(cell(sheet, row, 2));
-    const firstName = text(cell(sheet, row, 3));
-    const customer = text(cell(sheet, row, 6));
+    const name = text(cell(worksheet, row, 2));
+    const firstName = text(cell(worksheet, row, 3));
+    const customer = text(cell(worksheet, row, 6));
 
-    if (!name && !firstName && !customer) {
-      continue;
-    }
+    if (!name && !firstName && !customer) continue;
 
     const attendance = [];
 
-    for (let day = 1; day <= daysInMonth; day++) {
-      const date = new Date(year, month, day);
+    for (let col = 9; col <= 39; col++) {
+      const rawDate = cell(worksheet, 12, col);
+      const date = dateValue(rawDate);
+      const code = text(cell(worksheet, row, col)).toUpperCase();
 
-      /*
-       * Die Word-Vorlage enthält Montag bis Freitag.
-       * Samstage und Sonntage werden deshalb ausgelassen.
-       */
-      if (date.getDay() === 0 || date.getDay() === 6) {
-        continue;
-      }
-
-      /*
-       * I = Spalte 9 = Tag 1
-       * AM = Spalte 39 = Tag 31
-       */
-      const column = 8 + day;
-
-      const code = text(
-        cell(sheet, row, column)
-      ).toUpperCase();
+      if (!date) continue;
 
       attendance.push({
         date,
-        code: ATTENDANCE_CODES.includes(code)
-          ? code
-          : ""
+        code: ["A", "E", "UE", "K", "S", "F", "U"].includes(code) ? code : ""
       });
     }
 
     participants.push({
       name,
       firstName,
-      advisor: text(cell(sheet, row, 4)),
-      gender: text(cell(sheet, row, 5)),
+      advisor: text(cell(worksheet, row, 4)),
+      gender: text(cell(worksheet, row, 5)),
       customer,
-      start: dateValue(cell(sheet, row, 7)),
-      end: dateValue(cell(sheet, row, 8)),
+      start: cell(worksheet, row, 7),
+      end: cell(worksheet, row, 8),
       attendance,
       month: sheetName,
-      monthNumber,
       changes: {}
     });
   }
@@ -415,39 +197,14 @@ function loadSelectedMonths() {
     return;
   }
 
-  const measureStart = getMeasureStartDate();
-
-  if (!measureStart) {
-    alert(
-      "Das Maßnahmebeginn-Datum fehlt.\n\n" +
-      "Bitte trage in der Excel-Datei im Blatt " +
-      "„1. Maßnahmemonat M1“ in Zelle F7 " +
-      "den Beginn der Maßnahme ein und speichere die Datei."
-    );
-
-    return;
-  }
-
   state.participants = [];
 
-  try {
-    state.selectedMonths.forEach(monthName => {
-      const people = readParticipants(monthName);
-
-      people.forEach(person => {
-        state.participants.push(person);
-      });
-    });
-  } catch (error) {
-    alert(error.message);
-    return;
-  }
+  state.selectedMonths.forEach(monthName => {
+    state.participants.push(...readParticipants(monthName));
+  });
 
   if (!state.participants.length) {
-    alert(
-      "In den ausgewählten Monaten wurden keine Teilnehmer gefunden."
-    );
-
+    alert("In den ausgewählten Monaten wurden keine Teilnehmer gefunden.");
     return;
   }
 
@@ -462,166 +219,113 @@ function loadSelectedMonths() {
 
   status(
     "excelStatus",
-    `${state.participants.length} Teilnehmerdatensätze aus ` +
-    `${state.selectedMonths.length} ausgewählten Monaten geladen.`,
+    `${state.participants.length} Teilnehmer aus ${state.selectedMonths.length} Monaten geladen.`,
     "ok"
   );
 }
 
 function renderParticipantSelect() {
   const select = $("participantSelect");
-
   if (!select) return;
 
   select.innerHTML = "";
 
-  state.participants.forEach((person, index) => {
+  state.participants.forEach((participant, index) => {
     const option = document.createElement("option");
-
     option.value = index;
-
     option.textContent =
-      `${person.month} – ` +
-      `${person.firstName} ${person.name} ` +
-      `(${person.customer || "ohne Kundennr."})`;
-
+      `${participant.month} – ${participant.firstName} ${participant.name} (${participant.customer || "ohne Kundennr."})`;
     select.appendChild(option);
   });
 
-  select.value = String(state.currentIndex);
+  select.value = state.currentIndex;
 }
 
 function renderParticipant() {
-  const person = state.participants[state.currentIndex];
+  const participant = state.participants[state.currentIndex];
+  if (!participant) return;
 
-  if (!person) return;
+  $("participantSelect").value = state.currentIndex;
 
-  $("participantSelect").value =
-    String(state.currentIndex);
+  renderAttendance(participant);
+  renderSummary(participant);
+  renderPreview(participant);
 
-  renderAttendance(person);
-  renderSummary(person);
-  renderPreview(person);
-
-  $("prevBtn").disabled =
-    state.currentIndex === 0;
-
-  $("nextBtn").disabled =
-    state.currentIndex === state.participants.length - 1;
+  $("prevBtn").disabled = state.currentIndex === 0;
+  $("nextBtn").disabled = state.currentIndex === state.participants.length - 1;
 }
 
-function getAttendanceCode(person, index) {
-  if (
-    Object.prototype.hasOwnProperty.call(
-      person.changes,
-      index
-    )
-  ) {
-    return person.changes[index];
-  }
-
-  return person.attendance[index].code;
+function getAttendanceCode(participant, index) {
+  return participant.changes[index] !== undefined
+    ? participant.changes[index]
+    : participant.attendance[index].code;
 }
 
-function renderAttendance(person) {
+function renderAttendance(participant) {
   const container = $("attGrid");
-
   if (!container) return;
 
-  if (!person.attendance.length) {
-    container.innerHTML =
-      "<p>Keine Tagesdaten gefunden.</p>";
-
+  if (!participant.attendance.length) {
+    container.innerHTML = "<p>Keine Tagesdaten gefunden.</p>";
     return;
   }
 
   const table = document.createElement("table");
-
   table.className = "att";
 
-  const head = document.createElement("tr");
+  const header = document.createElement("tr");
+  header.innerHTML = "<th>Datum</th><th>Wochentag</th><th>Eintrag</th>";
+  table.appendChild(header);
 
-  head.innerHTML = `
-    <th>Datum</th>
-    <th>Wochentag</th>
-    <th>Eintrag</th>
-  `;
-
-  table.appendChild(head);
-
-  person.attendance.forEach((day, index) => {
+  participant.attendance.forEach((day, index) => {
     const row = document.createElement("tr");
 
     const dateCell = document.createElement("td");
     dateCell.textContent = formatDate(day.date);
 
     const weekdayCell = document.createElement("td");
-
     weekdayCell.textContent =
-      day.date.toLocaleDateString(
-        "de-DE",
-        { weekday: "long" }
-      );
+      day.date.toLocaleDateString("de-DE", { weekday: "long" });
 
     const valueCell = document.createElement("td");
-
     const select = document.createElement("select");
 
-    const emptyOption = document.createElement("option");
-
-    emptyOption.value = "";
-    emptyOption.textContent = "–";
-
-    select.appendChild(emptyOption);
-
-    ATTENDANCE_CODES.forEach(code => {
+    ["", "A", "E", "UE", "K", "S", "F", "U"].forEach(code => {
       const option = document.createElement("option");
-
       option.value = code;
-      option.textContent = code;
-
+      option.textContent = code || "–";
       select.appendChild(option);
     });
 
-    select.value = getAttendanceCode(person, index);
+    select.value = getAttendanceCode(participant, index);
 
     select.addEventListener("change", () => {
-      person.changes[index] = select.value;
-
-      renderSummary(person);
-      renderPreview(person);
+      participant.changes[index] = select.value;
+      renderSummary(participant);
+      renderPreview(participant);
     });
 
     valueCell.appendChild(select);
-
-    row.append(
-      dateCell,
-      weekdayCell,
-      valueCell
-    );
-
+    row.append(dateCell, weekdayCell, valueCell);
     table.appendChild(row);
   });
 
   container.replaceChildren(table);
 }
 
-function getCounts(person) {
-  const values = person.attendance.map(
-    (day, index) => getAttendanceCode(person, index)
+function getCounts(participant) {
+  const values = participant.attendance.map((day, index) =>
+    getAttendanceCode(participant, index)
   );
 
-  const count = code =>
-    values.filter(value => value === code).length;
+  const count = code => values.filter(value => value === code).length;
 
   const attendance = count("A");
   const E = count("E");
   const UE = count("UE");
   const K = count("K");
   const S = count("S");
-
   const absences = E + UE + K + S;
-
   const total = attendance + absences;
 
   return {
@@ -632,609 +336,333 @@ function getCounts(person) {
     K,
     S,
     absences,
-    rate: total
-      ? (absences / total * 100).toFixed(1)
-      : "0.0"
+    rate: total ? (absences / total * 100).toFixed(1) : "0.0"
   };
 }
 
-function renderSummary(person) {
-  const counts = getCounts(person);
+function renderSummary(participant) {
+  const counts = getCounts(participant);
 
   $("sumBox").innerHTML = `
     <div class="sum">
-      <div>
-        Maßnahmetage
-        <b>${counts.days}</b>
-      </div>
-
-      <div>
-        Anwesenheit
-        <b>${counts.attendance}</b>
-      </div>
-
-      <div>
-        E
-        <b>${counts.E}</b>
-      </div>
-
-      <div>
-        UE
-        <b>${counts.UE}</b>
-      </div>
-
-      <div>
-        K
-        <b>${counts.K}</b>
-      </div>
-
-      <div>
-        S
-        <b>${counts.S}</b>
-      </div>
-
-      <div>
-        Fehltage gesamt
-        <b>${counts.absences}</b>
-      </div>
-
-      <div>
-        Fehlquote
-        <b>${counts.rate}%</b>
-      </div>
+      <div>Maßnahmetage<b>${counts.days}</b></div>
+      <div>Anwesenheit<b>${counts.attendance}</b></div>
+      <div>E<b>${counts.E}</b></div>
+      <div>UE<b>${counts.UE}</b></div>
+      <div>K<b>${counts.K}</b></div>
+      <div>S<b>${counts.S}</b></div>
+      <div>Fehltage gesamt<b>${counts.absences}</b></div>
+      <div>Fehlquote<b>${counts.rate}%</b></div>
     </div>
   `;
 }
 
 function escapeHtml(value) {
-  return String(value ?? "").replace(
-    /[&<>"']/g,
-    character => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;"
-    })[character]
-  );
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
 }
 
-async function renderPreview(person) {
-  const box = $("previewBox");
+function renderPreview(participant) {
+  const counts = getCounts(participant);
+  const worksheet = state.workbook.Sheets[participant.month];
 
-  if (!box || !person) return;
+  const rows = participant.attendance.map((day, index) => {
+    const code = getAttendanceCode(participant, index);
 
-  const currentVersion = ++state.previewVersion;
+    return `
+      <tr>
+        <td>${formatDate(day.date)}</td>
+        <td>${day.date.toLocaleDateString("de-DE", { weekday: "long" })}</td>
+        <td>${escapeHtml(code || "–")}</td>
+      </tr>
+    `;
+  }).join("");
 
-  box.innerHTML =
-    "<p>Original-Word-Vorlage wird vorbereitet …</p>";
+  $("previewBox").innerHTML = `
+    <div style="background:white;max-width:760px;margin:auto;padding:28px;color:#222">
+      <h2 style="text-align:center">Anwesenheitsmeldung</h2>
+      <p><b>Maßnahmeträger:</b> ${escapeHtml(cell(worksheet, 3, 6))}</p>
+      <p><b>Teilnehmer/in:</b> ${escapeHtml(participant.firstName)} ${escapeHtml(participant.name)}</p>
+      <p><b>Kundennummer:</b> ${escapeHtml(participant.customer)}</p>
+      <p><b>Maßnahmemonat:</b> ${escapeHtml(participant.month)}</p>
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead>
+          <tr><th>Datum</th><th>Wochentag</th><th>Eintrag</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <h3>Zusammenfassung</h3>
+      <p>Maßnahmetage: ${counts.days} | Anwesenheit: ${counts.attendance}</p>
+      <p>E: ${counts.E} | UE: ${counts.UE} | K: ${counts.K} | S: ${counts.S}</p>
+      <p>Fehltage gesamt: ${counts.absences} | Fehlquote: ${counts.rate}%</p>
+      <p style="margin-top:60px">
+        Ort, Datum: ${escapeHtml($("ortInput")?.value)} ${escapeHtml($("datumInput")?.value)}
+      </p>
+      <div style="display:flex;justify-content:space-between;margin-top:45px">
+        <span>________________________<br>Träger / Stempel</span>
+        <span>________________________<br>Teilnehmer/in</span>
+      </div>
+    </div>
+  `;
+}
 
-  try {
-    const blob = await makeDocument(person);
+async function loadWordTemplate() {
+  if (!window.JSZip) {
+    throw new Error("Die ZIP-Bibliothek wurde nicht geladen.");
+  }
 
-    if (currentVersion !== state.previewVersion) {
+  if (!window.require) {
+    throw new Error("Die lokale Word-Vorlage kann nicht geladen werden.");
+  }
+
+  const fs = window.require("fs");
+  const path = window.require("path");
+  const baseDir = path.dirname(decodeURIComponent(window.location.pathname));
+  const templatePath = path.join(baseDir, "Anwesenheitsmeldung.docx");
+
+  if (!fs.existsSync(templatePath)) {
+    throw new Error("Die Datei Anwesenheitsmeldung.docx wurde nicht gefunden.");
+  }
+
+  return fs.readFileSync(templatePath);
+}
+
+async function makeDocument(participant) {
+  const templateBuffer = await loadWordTemplate();
+  const zip = await window.JSZip.loadAsync(templateBuffer);
+
+  const documentFile = zip.file("word/document.xml");
+  if (!documentFile) {
+    throw new Error("Die Word-Vorlage enthält keine document.xml.");
+  }
+
+  const xml = await documentFile.async("string");
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xml, "application/xml");
+
+  if (doc.querySelector("parsererror")) {
+    throw new Error("Die Word-Vorlage konnte nicht gelesen werden.");
+  }
+
+  const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const tag = name => "w:" + name;
+
+  const textNodes = element =>
+    Array.from(element.getElementsByTagNameNS(W, "t"));
+
+  const getText = element =>
+    textNodes(element).map(node => node.textContent).join("");
+
+  function setParagraphText(paragraph, value) {
+    const nodes = textNodes(paragraph);
+    const replacement = String(value ?? "");
+
+    if (!nodes.length) {
+      const run = doc.createElementNS(W, tag("r"));
+      const textNode = doc.createElementNS(W, tag("t"));
+      textNode.setAttributeNS(
+        "http://www.w3.org/XML/1998/namespace",
+        "xml:space",
+        "preserve"
+      );
+      textNode.textContent = replacement;
+      run.appendChild(textNode);
+      paragraph.appendChild(run);
       return;
     }
 
-    if (
-      window.docxPreview &&
-      typeof window.docxPreview.renderAsync === "function"
-    ) {
-      box.innerHTML = "";
-
-      await window.docxPreview.renderAsync(
-        blob,
-        box,
-        null,
-        {
-          inWrapper: true,
-          ignoreWidth: false,
-          ignoreHeight: false,
-          breakPages: true
-        }
-      );
-    } else {
-      box.innerHTML =
-        "<p>Die Word-Vorschau ist nicht verfügbar. " +
-        "Der Word-Export kann trotzdem erstellt werden.</p>";
-    }
-  } catch (error) {
-    console.error(error);
-
-    if (currentVersion === state.previewVersion) {
-      box.innerHTML =
-        `<p>Vorschau nicht möglich: ${
-          escapeHtml(error.message)
-        }</p>`;
-    }
-  }
-}
-
-async function loadTemplateBytes() {
-  /*
-   * Electron:
-   * Die Word-Vorlage liegt im Anwendungsverzeichnis.
-   *
-   * Browser:
-   * Die Word-Vorlage liegt neben index.html.
-   */
-
-  if (window.require) {
-    const fs = window.require("fs");
-    const path = window.require("path");
-
-    const candidates = [
-      path.join(__dirname, "Anwesenheitsmeldung.docx")
-    ];
-
-    if (process.resourcesPath) {
-      candidates.push(
-        path.join(
-          process.resourcesPath,
-          "app.asar",
-          "Anwesenheitsmeldung.docx"
-        )
-      );
-
-      candidates.push(
-        path.join(
-          process.resourcesPath,
-          "app",
-          "Anwesenheitsmeldung.docx"
-        )
-      );
-    }
-
-    for (const candidate of candidates) {
-      try {
-        if (fs.existsSync(candidate)) {
-          return fs.readFileSync(candidate);
-        }
-      } catch (error) {
-        console.warn(
-          "Vorlagenpfad konnte nicht gelesen werden:",
-          candidate,
-          error
-        );
-      }
-    }
-
-    throw new Error(
-      "Die Datei Anwesenheitsmeldung.docx wurde im " +
-      "Anwendungsverzeichnis nicht gefunden."
-    );
-  }
-
-  const response = await fetch("Anwesenheitsmeldung.docx");
-
-  if (!response.ok) {
-    throw new Error(
-      "Anwesenheitsmeldung.docx wurde nicht gefunden."
-    );
-  }
-
-  return await response.arrayBuffer();
-}
-
-function wordRows(table) {
-  const ns =
-    "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-
-  return Array.from(
-    table.getElementsByTagNameNS(ns, "tr")
-  );
-}
-
-function wordCells(row) {
-  const ns =
-    "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-
-  return Array.from(
-    row.getElementsByTagNameNS(ns, "tc")
-  );
-}
-
-function setWordCell(cellElement, lines) {
-  const ns =
-    "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-
-  const xmlNs =
-    "http://www.w3.org/XML/1998/namespace";
-
-  const paragraphs = Array.from(
-    cellElement.getElementsByTagNameNS(ns, "p")
-  );
-
-  lines.forEach((value, index) => {
-    let paragraph = paragraphs[index];
-
-    if (!paragraph) {
-      paragraph = document.createElementNS(ns, "w:p");
-      cellElement.appendChild(paragraph);
-    }
-
-    const textNodes = Array.from(
-      paragraph.getElementsByTagNameNS(ns, "t")
+    nodes[0].textContent = replacement;
+    nodes[0].setAttributeNS(
+      "http://www.w3.org/XML/1998/namespace",
+      "xml:space",
+      "preserve"
     );
 
-    if (textNodes.length) {
-      textNodes[0].textContent = String(value ?? "");
-
-      textNodes[0].setAttributeNS(
-        xmlNs,
-        "xml:space",
-        "preserve"
-      );
-
-      textNodes.slice(1).forEach(node => {
-        node.textContent = "";
-      });
-    } else {
-      const run = document.createElementNS(ns, "w:r");
-      const textNode = document.createElementNS(ns, "w:t");
-
-      textNode.setAttributeNS(
-        xmlNs,
-        "xml:space",
-        "preserve"
-      );
-
-      textNode.textContent = String(value ?? "");
-
-      run.appendChild(textNode);
-      paragraph.appendChild(run);
-    }
-  });
-
-  paragraphs.slice(lines.length).forEach(paragraph => {
-    Array.from(
-      paragraph.getElementsByTagNameNS(ns, "t")
-    ).forEach(node => {
+    nodes.slice(1).forEach(node => {
       node.textContent = "";
     });
+  }
+
+  function cellParagraphs(cellElement) {
+    return Array.from(cellElement.getElementsByTagNameNS(W, "p"));
+  }
+
+  function setCellLines(cellElement, lines) {
+    const paragraphs = cellParagraphs(cellElement);
+
+    lines.forEach((line, index) => {
+      if (paragraphs[index]) {
+        setParagraphText(paragraphs[index], line);
+      }
+    });
+
+    for (let index = lines.length; index < paragraphs.length; index++) {
+      setParagraphText(paragraphs[index], "");
+    }
+  }
+
+  const tables = Array.from(doc.getElementsByTagNameNS(W, "tbl"));
+
+  if (tables.length < 5) {
+    throw new Error("Die Word-Vorlage hat nicht die erwartete Tabellenstruktur.");
+  }
+
+  const worksheet = state.workbook.Sheets[participant.month];
+  const measureProvider = text(cell(worksheet, 3, 6));
+  const measureNumber = text(cell(worksheet, 3, 2));
+  const measureName = text(cell(worksheet, 3, 3));
+  const counts = getCounts(participant);
+
+  const infoRows = Array.from(tables[1].getElementsByTagNameNS(W, "tr"));
+
+  const infoValues = [
+    [measureNumber, `${participant.firstName} ${participant.name}`],
+    [measureName, participant.customer],
+    [
+      `${formatDate(participant.start)} – ${formatDate(participant.end)}`,
+      `${formatDate(participant.start)} – ${formatDate(participant.end)}`
+    ],
+    [measureProvider, participant.advisor]
+  ];
+
+  infoRows.forEach((row, rowIndex) => {
+    const cells = Array.from(row.getElementsByTagNameNS(W, "tc"));
+    const values = infoValues[rowIndex];
+
+    if (cells.length >= 4 && values) {
+      setCellLines(cells[1], [values[0]]);
+      setCellLines(cells[3], [values[1]]);
+    }
   });
-}
 
-function replaceParagraphText(paragraph, search, replacement) {
-  const ns =
-    "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-
-  const nodes = Array.from(
-    paragraph.getElementsByTagNameNS(ns, "t")
+  const paragraphs = Array.from(doc.getElementsByTagNameNS(W, "p"));
+  const subtitle = paragraphs.find(paragraph =>
+    getText(paragraph).includes("Anlage zur Rechnung Nr.")
   );
 
-  if (!nodes.length) return;
+  if (subtitle) {
+    const oldText = getText(subtitle);
+    const invoice = text($("rechnungInput")?.value) || "________________";
+    setParagraphText(subtitle, oldText.replace(/_{5,}/, invoice));
+  }
 
-  const original = nodes.map(node => node.textContent).join("");
-
-  if (!original.includes(search)) return;
-
-  nodes[0].textContent =
-    original.replace(search, replacement);
-
-  nodes[0].setAttributeNS(
-    "http://www.w3.org/XML/1998/namespace",
-    "xml:space",
-    "preserve"
+  const attendanceTable = tables[2];
+  const existingRows = Array.from(
+    attendanceTable.getElementsByTagNameNS(W, "tr")
   );
 
-  nodes.slice(1).forEach(node => {
-    node.textContent = "";
-  });
-}
+  const prototypeRow = existingRows[1];
 
-function getISOWeek(date) {
-  const d = new Date(
-    Date.UTC(
-      date.getFullYear(),
-      date.getMonth(),
-      date.getDate()
-    )
-  );
+  if (!prototypeRow) {
+    throw new Error("Die Anwesenheitstabelle enthält keine Datenzeile.");
+  }
 
-  d.setUTCDate(
-    d.getUTCDate() + 4 - (d.getUTCDay() || 7)
-  );
+  existingRows.slice(1).forEach(row => row.remove());
 
-  const yearStart = new Date(
-    Date.UTC(d.getUTCFullYear(), 0, 1)
-  );
+  const values = participant.attendance.map((day, index) => ({
+    date: dateValue(day.date),
+    code: getAttendanceCode(participant, index)
+  }))
+    .filter(item => item.date)
+    .sort((a, b) => a.date - b.date);
 
-  return Math.ceil(
-    (
-      (d - yearStart) / 86400000 + 1
-    ) / 7
-  );
-}
+  const weeks = new Map();
+  const dayMap = new Map();
 
-function getWeeks(person) {
-  const weekMap = new Map();
+  values.forEach(item => {
+    const date = new Date(item.date);
+    date.setHours(0, 0, 0, 0);
 
-  person.attendance.forEach((day, index) => {
-    const date = day.date;
-
-    const monday = new Date(
-      date.getFullYear(),
-      date.getMonth(),
-      date.getDate()
-    );
-
-    monday.setDate(
-      monday.getDate() -
-      ((monday.getDay() + 6) % 7)
-    );
+    const monday = new Date(date);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
 
     const key = [
       monday.getFullYear(),
-      monday.getMonth(),
-      monday.getDate()
+      String(monday.getMonth() + 1).padStart(2, "0"),
+      String(monday.getDate()).padStart(2, "0")
     ].join("-");
 
-    if (!weekMap.has(key)) {
-      weekMap.set(key, {
-        monday,
-        days: []
-      });
+    if (!weeks.has(key)) {
+      weeks.set(key, { monday });
     }
 
-    weekMap.get(key).days.push({
-      date,
-      code: getAttendanceCode(person, index)
-    });
+    const dateKey = [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0")
+    ].join("-");
+
+    dayMap.set(dateKey, item);
   });
 
-  return Array.from(weekMap.values()).sort(
-    (a, b) => a.monday - b.monday
-  );
-}
+  function isoWeekNumber(date) {
+    const d = new Date(Date.UTC(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate()
+    ));
 
-async function makeDocument(person) {
-  if (!window.JSZip) {
-    throw new Error(
-      "Die ZIP-Bibliothek JSZip wurde nicht geladen."
+    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+
+    return Math.ceil(
+      (((d - yearStart) / 86400000) + 1) / 7
     );
   }
 
-  const templateBytes = await loadTemplateBytes();
+  const duration = text($("umfangInput")?.value) || "8UE/6h";
 
-  const zip = await JSZip.loadAsync(templateBytes);
+  Array.from(weeks.values()).forEach(week => {
+    const row = prototypeRow.cloneNode(true);
+    const cells = Array.from(row.getElementsByTagNameNS(W, "tc"));
 
-  const xmlFile = zip.file("word/document.xml");
-
-  if (!xmlFile) {
-    throw new Error(
-      "Die Word-Vorlage enthält keine document.xml-Datei."
-    );
-  }
-
-  const xmlText = await xmlFile.async("string");
-
-  const parser = new DOMParser();
-
-  const xmlDoc = parser.parseFromString(
-    xmlText,
-    "application/xml"
-  );
-
-  if (
-    xmlDoc.getElementsByTagName("parsererror").length
-  ) {
-    throw new Error(
-      "Die Word-Vorlage konnte nicht gelesen werden."
-    );
-  }
-
-  const ns =
-    "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-
-  const tables = Array.from(
-    xmlDoc.getElementsByTagNameNS(ns, "tbl")
-  );
-
-  /*
-   * Originalvorlage:
-   *
-   * Tabelle 0 = Kopfzeile
-   * Tabelle 1 = Teilnehmer- und Maßnahmedaten
-   * Tabelle 2 = Anwesenheit nach Kalenderwochen
-   * Tabelle 3 = Zusammenfassung
-   * Tabelle 4 = Unterschriften
-   */
-
-  if (tables.length < 5) {
-    throw new Error(
-      "Die Word-Vorlage enthält nicht die erwarteten fünf Tabellen."
-    );
-  }
-
-  const sheet = state.workbook.Sheets[person.month];
-
-  if (!sheet) {
-    throw new Error(
-      `Das Excel-Blatt ${person.month} wurde nicht gefunden.`
-    );
-  }
-
-  const measureNumber = text(
-    cell(sheet, 1, 6)
-  );
-
-  const measureName =
-    text(cell(sheet, 2, 6)) ||
-    text(cell(sheet, 2, 2));
-
-  const provider = text(
-    cell(sheet, 3, 6)
-  );
-
-  const measureStart = getMeasureStartDate();
-  const measureEnd = getMeasureEndDate();
-
-  const counts = getCounts(person);
-
-  /*
-   * Tabelle 1:
-   * Maßnahmen- und Teilnehmerdaten.
-   */
-
-  const infoRows = wordRows(tables[1]);
-
-  const measurePeriod = [
-    measureStart ? formatDate(measureStart) : "",
-    measureEnd ? formatDate(measureEnd) : ""
-  ].filter(Boolean).join(" – ");
-
-  const participationPeriod = [
-    person.start ? formatDate(person.start) : "",
-    person.end ? formatDate(person.end) : ""
-  ].filter(Boolean).join(" – ");
-
-  const info = [
-    [
-      measureNumber,
-      `${person.firstName} ${person.name}`.trim()
-    ],
-    [
-      measureName,
-      person.customer
-    ],
-    [
-      measurePeriod,
-      participationPeriod
-    ],
-    [
-      provider,
-      person.advisor
-    ]
-  ];
-
-  infoRows.forEach((row, index) => {
-    const cells = wordCells(row);
-
-    if (cells.length < 4 || !info[index]) {
-      return;
+    if (cells.length < 6) {
+      throw new Error("Die Anwesenheitstabelle hat nicht genügend Spalten.");
     }
 
-    setWordCell(cells[1], [info[index][0]]);
-    setWordCell(cells[3], [info[index][1]]);
-  });
-
-  /*
-   * Rechnungsnummer im vorhandenen Word-Absatz ersetzen.
-   * Die vorhandene Absatzformatierung bleibt erhalten.
-   */
-
-  const paragraphs = Array.from(
-    xmlDoc.getElementsByTagNameNS(ns, "p")
-  );
-
-  const invoiceParagraph = paragraphs.find(paragraph => {
-    const content = Array.from(
-      paragraph.getElementsByTagNameNS(ns, "t")
-    ).map(node => node.textContent).join("");
-
-    return content.includes("Anlage zur Rechnung Nr.");
-  });
-
-  if (invoiceParagraph) {
-    const invoice =
-      text($("rechnungInput")?.value) ||
-      "______________";
-
-    replaceParagraphText(
-      invoiceParagraph,
-      "______________",
-      invoice
-    );
-  }
-
-  /*
-   * Tabelle 2:
-   * Anwesenheit nach Kalenderwochen.
-   */
-
-  const attendanceTable = tables[2];
-
-  const attendanceRows = wordRows(attendanceTable);
-
-  const weeks = getWeeks(person);
-
-  const weekRows = attendanceRows.slice(1);
-
-  if (weeks.length > weekRows.length) {
-    throw new Error(
-      "Die Word-Vorlage hat zu wenige Kalenderwochen-Zeilen."
-    );
-  }
-
-  const duration =
-    text($("umfangInput")?.value) || "8UE/6h";
-
-  weekRows.forEach((row, rowIndex) => {
-    const cells = wordCells(row);
-    const week = weeks[rowIndex];
-
-    if (cells.length < 6) return;
-
-    if (!week) {
-      cells.forEach(cellElement => {
-        setWordCell(cellElement, [""]);
-      });
-
-      return;
-    }
-
-    setWordCell(
-      cells[0],
-      [String(getISOWeek(week.monday))]
-    );
+    setCellLines(cells[0], [String(isoWeekNumber(week.monday))]);
 
     for (let dayIndex = 0; dayIndex < 5; dayIndex++) {
-      const date = new Date(
-        week.monday.getFullYear(),
-        week.monday.getMonth(),
-        week.monday.getDate() + dayIndex
-      );
+      const date = new Date(week.monday);
+      date.setDate(date.getDate() + dayIndex);
 
-      const item = week.days.find(entry =>
-        entry.date.getFullYear() === date.getFullYear() &&
-        entry.date.getMonth() === date.getMonth() &&
-        entry.date.getDate() === date.getDate()
-      );
+      const dateKey = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0")
+      ].join("-");
 
-      const dateLabel = formatDateShort(date);
+      const item = dayMap.get(dateKey);
+      const dateLabel = date.toLocaleDateString("de-DE", {
+        day: "2-digit",
+        month: "2-digit"
+      });
 
-      if (item) {
-        setWordCell(
-          cells[dayIndex + 1],
-          [
-            `${dateLabel}   ${duration}`,
-            item.code || "–"
-          ]
-        );
-      } else {
-        setWordCell(
-          cells[dayIndex + 1],
-          [
-            `${dateLabel}   –`,
-            "–"
-          ]
-        );
-      }
+      setCellLines(cells[dayIndex + 1], [
+        item ? `${dateLabel}   ${duration}` : dateLabel,
+        item ? (item.code || "–") : "–"
+      ]);
     }
+
+    attendanceTable.appendChild(row);
   });
 
-  /*
-   * Tabelle 3:
-   * Zusammenfassung.
-   */
+  const summaryRows = Array.from(
+    tables[3].getElementsByTagNameNS(W, "tr")
+  );
 
-  const summaryRows = wordRows(tables[3]);
+  if (summaryRows[1]) {
+    const summaryCells = Array.from(
+      summaryRows[1].getElementsByTagNameNS(W, "tc")
+    );
 
-  if (summaryRows.length >= 2) {
-    const summaryCells = wordCells(summaryRows[1]);
-
-    const values = [
+    const summaryValues = [
       counts.days,
       counts.attendance,
       counts.E,
@@ -1246,117 +674,75 @@ async function makeDocument(person) {
     ];
 
     summaryCells.forEach((cellElement, index) => {
-      setWordCell(
-        cellElement,
-        [String(values[index] ?? "")]
-      );
+      setCellLines(cellElement, [
+        String(summaryValues[index] ?? "")
+      ]);
     });
   }
 
-  /*
-   * Tabelle 4:
-   * Unterschriften und Ort/Datum.
-   */
+  const footerTable = tables[4];
+  const footerRows = Array.from(
+    footerTable.getElementsByTagNameNS(W, "tr")
+  );
 
-  const footerRows = wordRows(tables[4]);
+  const placeDate = [
+    text($("ortInput")?.value),
+    text($("datumInput")?.value)
+  ].filter(Boolean).join(", ");
 
-  if (footerRows.length) {
-    const footerCells = wordCells(footerRows[0]);
+  footerRows.forEach((row, index) => {
+    const cells = Array.from(row.getElementsByTagNameNS(W, "tc"));
 
-    const place = text($("ortInput")?.value);
-    const date = text($("datumInput")?.value);
-
-    const placeDate = [place, date]
-      .filter(Boolean)
-      .join(", ");
-
-    if (footerCells[0]) {
-      setWordCell(
-        footerCells[0],
-        [
-          "Maßnahmeträger",
-          placeDate,
-          "Ort, Datum",
-          "",
-          "Unterschrift und Firmenstempel des Trägers"
-        ]
-      );
+    if (cells[1] && placeDate) {
+      setCellLines(cells[1], [placeDate]);
     }
 
-    if (footerCells[1]) {
-      setWordCell(
-        footerCells[1],
-        [
-          "Teilnehmer/in",
-          placeDate,
-          "Ort, Datum",
-          "",
-          `Unterschrift ${person.firstName} ${person.name}`
-        ]
-      );
+    if (index === 1 && cells[4]) {
+      setCellLines(cells[4], [
+        `Unterschrift ${participant.firstName} ${participant.name}`
+      ]);
     }
-  }
-
-  /*
-   * Geänderte Word-Datei wieder in das Original-ZIP schreiben.
-   * Alle übrigen Bestandteile der Vorlage bleiben erhalten.
-   */
+  });
 
   zip.file(
     "word/document.xml",
-    new XMLSerializer().serializeToString(xmlDoc)
+    new XMLSerializer().serializeToString(doc)
   );
 
-  return await zip.generateAsync({
+  return zip.generateAsync({
     type: "blob",
-    mimeType:
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   });
 }
 
-function fileName(person) {
-  const clean = value =>
-    String(value || "")
-      .replace(/[\\/:*?"<>|]/g, "_")
-      .replace(/\s+/g, "_")
-      .replace(/^_+|_+$/g, "");
+function fileName(participant) {
+  const clean = value => String(value || "")
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/\s+/g, "_");
 
-  return (
-    `${clean(person.month)}_` +
-    `${clean(person.firstName)}_` +
-    `${clean(person.name)}_` +
-    `Anwesenheitsmeldung.docx`
-  );
+  return `${clean(participant.month)}_${clean(participant.firstName)}_${clean(participant.name)}_Anwesenheitsmeldung.docx`;
 }
 
-function downloadBlob(blob, filename) {
+function triggerDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
-
   const link = document.createElement("a");
 
   link.href = url;
   link.download = filename;
-
   document.body.appendChild(link);
   link.click();
   link.remove();
 
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 3000);
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 
-async function downloadOne(person) {
-  if (!person) {
-    throw new Error("Es wurde kein Teilnehmer ausgewählt.");
+async function downloadOne(participant) {
+  if (!participant) {
+    throw new Error("Es ist kein Teilnehmer ausgewählt.");
   }
 
-  const blob = await makeDocument(person);
-
-  downloadBlob(
-    blob,
-    fileName(person)
-  );
+  const blob = await makeDocument(participant);
+  triggerDownload(blob, fileName(participant));
 }
 
 async function exportAll() {
@@ -1366,105 +752,54 @@ async function exportAll() {
   }
 
   if (!state.participants.length) {
-    alert("Es sind keine Teilnehmer zum Export vorhanden.");
+    alert("Es sind keine Teilnehmer geladen.");
     return;
   }
 
   const button = $("exportAllBtn");
+  const originalText = button.textContent;
 
   button.disabled = true;
   button.textContent = "ZIP wird erstellt …";
 
-  const resultElement = $("exportResult");
-
-  if (resultElement) {
-    resultElement.textContent =
-      "Die Word-Dokumente werden erstellt …";
-  }
-
   try {
-    const zip = new JSZip();
+    const outputZip = new window.JSZip();
 
-    for (
-      let index = 0;
-      index < state.participants.length;
-      index++
-    ) {
-      const person = state.participants[index];
+    for (let index = 0; index < state.participants.length; index++) {
+      const participant = state.participants[index];
 
-      if (resultElement) {
-        resultElement.textContent =
-          `Dokument ${index + 1} von ` +
-          `${state.participants.length} wird erstellt …`;
-      }
+      button.textContent =
+        `Dokument ${index + 1} von ${state.participants.length} …`;
 
-      const blob = await makeDocument(person);
-
-      zip.file(
-        fileName(person),
-        blob
-      );
+      const blob = await makeDocument(participant);
+      outputZip.file(fileName(participant), blob);
     }
 
-    const result = await zip.generateAsync({
+    const result = await outputZip.generateAsync({
       type: "blob",
       compression: "DEFLATE",
-      compressionOptions: {
-        level: 6
-      }
+      compressionOptions: { level: 6 }
     });
 
-    downloadBlob(
-      result,
-      "Anwesenheitsmeldungen.zip"
-    );
+    triggerDownload(result, "Anwesenheitsmeldungen.zip");
 
-    if (resultElement) {
-      resultElement.textContent =
-        `${state.participants.length} Word-Dokumente ` +
-        `wurden in der ZIP-Datei erstellt.`;
-    }
+    $("exportResult").textContent =
+      `${state.participants.length} Word-Dokumente wurden erstellt.`;
   } catch (error) {
     console.error(error);
-
-    if (resultElement) {
-      resultElement.textContent =
-        "Exportfehler: " + error.message;
-    }
-
-    alert(
-      "Der Export ist fehlgeschlagen:\n\n" +
-      error.message
-    );
+    alert("Exportfehler: " + error.message);
   } finally {
     button.disabled = false;
-    button.textContent = "📦 Alle als ZIP exportieren";
+    button.textContent = originalText;
   }
 }
 
 async function handleExcelUpload(event) {
   const file = event.target.files?.[0];
-
   if (!file) return;
 
   try {
-    status(
-      "excelStatus",
-      "Excel-Datei wird eingelesen …",
-      "info"
-    );
-
-    hide("step2");
-    hide("step3");
-    hide("step4");
-
-    $("overview").innerHTML = "";
-
-    state.workbook = null;
-    state.months = [];
-    state.selectedMonths = [];
-    state.participants = [];
-    state.currentIndex = 0;
+    status("excelStatus", "Excel-Datei wird eingelesen …", "info");
 
     const buffer = await file.arrayBuffer();
 
@@ -1475,78 +810,32 @@ async function handleExcelUpload(event) {
     });
 
     state.months = getMonthSheets(state.workbook);
+    state.selectedMonths = [];
+    state.participants = [];
 
     if (!state.months.length) {
-      throw new Error(
-        "Es wurden keine Monatsblätter gefunden. " +
-        "Erwartet werden „1. Maßnahmemonat M1“, „M2“ usw."
-      );
+      throw new Error("Es wurden keine Monatsblätter M1 bis M37 gefunden.");
     }
 
-    const firstSheet =
-      state.workbook.Sheets["1. Maßnahmemonat M1"];
-
-    if (!firstSheet) {
-      throw new Error(
-        "Das erste Monatsblatt „1. Maßnahmemonat M1“ fehlt."
-      );
-    }
+    hide("step2");
+    hide("step3");
+    hide("step4");
 
     renderMonthSelection();
 
-    const measureStart = getMeasureStartDate();
-
-    if (measureStart) {
-      status(
-        "excelStatus",
-        `${state.months.length} Monatsblätter erkannt. ` +
-        `Maßnahmebeginn: ${formatDate(measureStart)}.`,
-        "ok"
-      );
-    } else {
-      status(
-        "excelStatus",
-        `${state.months.length} Monatsblätter erkannt. ` +
-        "Bitte prüfe vor dem Fortfahren das Maßnahmebeginn-Datum in F7.",
-        "warn"
-      );
-    }
-  } catch (error) {
-    console.error(error);
-
     status(
       "excelStatus",
-      error.message,
-      "bad"
+      `${state.months.length} Monatsblätter erkannt.`,
+      "ok"
     );
+  } catch (error) {
+    console.error(error);
+    status("excelStatus", error.message, "bad");
   }
 }
 
 function init() {
-  if (!window.XLSX) {
-    status(
-      "excelStatus",
-      "Die Excel-Bibliothek XLSX wurde nicht geladen.",
-      "bad"
-    );
-
-    return;
-  }
-
-  if (!window.JSZip) {
-    status(
-      "excelStatus",
-      "Die ZIP-Bibliothek JSZip wurde nicht geladen.",
-      "bad"
-    );
-
-    return;
-  }
-
-  $("excelInput")?.addEventListener(
-    "change",
-    handleExcelUpload
-  );
+  $("excelInput")?.addEventListener("change", handleExcelUpload);
 
   $("prevBtn")?.addEventListener("click", () => {
     if (state.currentIndex > 0) {
@@ -1556,59 +845,32 @@ function init() {
   });
 
   $("nextBtn")?.addEventListener("click", () => {
-    if (
-      state.currentIndex <
-      state.participants.length - 1
-    ) {
+    if (state.currentIndex < state.participants.length - 1) {
       state.currentIndex++;
       renderParticipant();
     }
   });
 
-  $("participantSelect")?.addEventListener(
-    "change",
-    event => {
-      state.currentIndex = Number(event.target.value);
-      renderParticipant();
+  $("participantSelect")?.addEventListener("change", event => {
+    state.currentIndex = Number(event.target.value);
+    renderParticipant();
+  });
+
+  $("singleBtn")?.addEventListener("click", async () => {
+    try {
+      await downloadOne(state.participants[state.currentIndex]);
+      $("singleResult").textContent = "Word-Dokument wurde erstellt.";
+    } catch (error) {
+      console.error(error);
+      alert("Word-Export fehlgeschlagen: " + error.message);
     }
-  );
+  });
 
-  $("singleBtn")?.addEventListener(
-    "click",
-    async () => {
-      try {
-        const person =
-          state.participants[state.currentIndex];
-
-        await downloadOne(person);
-
-        $("singleResult").textContent =
-          "Das Word-Dokument wurde erstellt.";
-      } catch (error) {
-        console.error(error);
-
-        $("singleResult").textContent =
-          "Fehler: " + error.message;
-
-        alert(
-          "Word-Export fehlgeschlagen:\n\n" +
-          error.message
-        );
-      }
-    }
-  );
-
-  $("exportAllBtn")?.addEventListener(
-    "click",
-    exportAll
-  );
+  $("exportAllBtn")?.addEventListener("click", exportAll);
 }
 
 if (document.readyState === "loading") {
-  document.addEventListener(
-    "DOMContentLoaded",
-    init
-  );
+  document.addEventListener("DOMContentLoaded", init);
 } else {
   init();
 }
