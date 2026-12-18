@@ -1,5 +1,14 @@
 
 "use strict";
 
-// Die Anwendung verwendet derzeit Node.js direkt über Electron.
-// Diese Datei bleibt als schlanker Preload-Einstiegspunkt bestehen.
+/*
+ * Preload-Einstiegspunkt für
+ * Anwesenheitsmeldungen je Teilnehmer.
+ *
+ * Die Anwendung verwendet derzeit die Electron-
+ * Renderer-Umgebung direkt. Es werden deshalb
+ * keine zusätzlichen APIs freigegeben.
+ *
+ * Diese Datei bleibt als eigener Einstiegspunkt
+ * für spätere sichere IPC-Funktionen bestehen.
+ */
