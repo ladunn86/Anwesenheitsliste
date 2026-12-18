@@ -31,10 +31,16 @@ jobs:
           New-Item -ItemType Directory -Force -Path libs | Out-Null
 
           Invoke-WebRequest "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" -OutFile "libs/xlsx.full.min.js"
-          Invoke-WebRequest "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" -OutFile "libs/jszip.min.js"
-          Invoke-WebRequest "https://cdn.jsdelivr.net/npm/docx-preview@0.3.6/dist/dist.js" -OutFile "libs/docx-preview.min.js"
 
-          Get-ChildItem libs | Select-Object Name, Length
+          Invoke-WebRequest "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" -OutFile "libs/jszip.min.js"
+
+          Invoke-WebRequest "https://unpkg.com/docx-preview@0.3.6/dist/docx-preview.js" -OutFile "libs/docx-preview.min.js"
+
+          Get-ChildItem libs | ForEach-Object {
+            if ($_.Length -lt 1000) {
+              throw "Bibliothek ist leer oder unvollständig: $($_.Name)"
+            }
+          }
 
       - name: Bibliotheken im Repository speichern
         shell: pwsh
