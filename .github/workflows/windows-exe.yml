@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -17,23 +17,36 @@ jobs:
     steps:
       - name: Repository herunterladen
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Node.js einrichten
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
 
-      - name: Lokale Bibliotheken bereitstellen
+      - name: Bibliotheken herunterladen
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path libs | Out-Null
 
           Invoke-WebRequest "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" -OutFile "libs/xlsx.full.min.js"
-
           Invoke-WebRequest "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" -OutFile "libs/jszip.min.js"
+          Invoke-WebRequest "https://cdn.jsdelivr.net/npm/docx-preview@0.3.6/dist/dist.js" -OutFile "libs/docx-preview.min.js"
 
-          Invoke-WebRequest "https://cdn.jsdelivr.net/npm/docx-preview@0.3.6/dist/docx-preview.min.js" -OutFile "libs/docx-preview.min.js"
+          Get-ChildItem libs | Select-Object Name, Length
+
+      - name: Bibliotheken im Repository speichern
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add libs/*.js
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Add local JavaScript libraries"
+            git push
+          }
 
       - name: Abhängigkeiten installieren
         run: npm install
@@ -41,7 +54,7 @@ jobs:
       - name: Windows EXE erstellen
         run: npm run build
 
-      - name: EXE als Download bereitstellen
+      - name: EXE bereitstellen
         uses: actions/upload-artifact@v4
         with:
           name: Anwesenheitsmeldungen-Windows-Setup
