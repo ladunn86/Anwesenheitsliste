@@ -1,43 +1,42 @@
+
 {
   "name": "anwesenheitsliste",
   "version": "1.0.0",
   "description": "Anwesenheitsmeldungen je Teilnehmer",
-  "author": "Anwesenheitsliste",
   "main": "main.js",
+  "author": " ",
+  "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win --publish never"
-  },
-  "dependencies": {
-    "docx": "^9.5.1",
-    "jszip": "^3.10.1",
-    "xlsx": "^0.18.5"
+    "dist": "electron-builder --win"
   },
   "devDependencies": {
-    "electron": "^39.2.7",
-    "electron-builder": "^26.0.12"
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0"
   },
   "build": {
     "appId": "de.anwesenheitsliste.app",
-    "productName": "Anwesenheitsliste",
+    "productName": "Anwesenheitsmeldungen je Teilnehmer",
     "directories": {
       "output": "dist"
     },
     "files": [
-      "index.html",
-      "app.js",
       "main.js",
       "preload.js",
+      "index.html",
+      "app.js",
       "Anwesenheitsmeldung.docx",
-      "node_modules/**/*"
+      "libs/**/*",
+      "package.json"
     ],
     "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": ["x64"]
-        }
-      ]
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     }
   }
 }
