@@ -1,302 +1,569 @@
+
 <!DOCTYPE html>
 <html lang="de">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Anwesenheitsmeldungen je Teilnehmer</title>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Anwesenheitsmeldungen je Teilnehmer</title>
 
-  <style>
-    * {
-      box-sizing: border-box;
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --border: #e2e5ea;
+    --text: #1f2430;
+    --muted: #6b7280;
+    --accent: #1F3864;
+    --accent-dark: #162a4c;
+    --ok-bg: #ecfdf5;
+    --ok-fg: #047857;
+    --ok-border: #a7f3d0;
+    --warn-bg: #fffbeb;
+    --warn-fg: #92400e;
+    --warn-border: #fde68a;
+    --bad-bg: #fef2f2;
+    --bad-fg: #b91c1c;
+    --bad-border: #fecaca;
+    --info-bg: #eff6ff;
+    --info-fg: #1d4ed8;
+    --info-border: #bfdbfe;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  header {
+    padding: 28px 24px 8px;
+    max-width: 1180px;
+    margin: 0 auto;
+  }
+
+  header h1 {
+    margin: 0 0 4px;
+    font-size: 26px;
+  }
+
+  header p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  main {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 8px 24px 60px;
+  }
+
+  section.card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin: 18px 0;
+  }
+
+  section.card h2 {
+    margin: 0 0 12px;
+    font-size: 17px;
+  }
+
+  .step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: white;
+    font-size: 13px;
+    margin-right: 8px;
+  }
+
+  input[type="file"] {
+    display: block;
+    margin: 8px 0;
+    font-size: 14px;
+  }
+
+  .status {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    border: 1px solid transparent;
+    display: none;
+  }
+
+  .status.ok {
+    background: var(--ok-bg);
+    color: var(--ok-fg);
+    border-color: var(--ok-border);
+    display: block;
+  }
+
+  .status.warn {
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+    border-color: var(--warn-border);
+    display: block;
+  }
+
+  .status.bad {
+    background: var(--bad-bg);
+    color: var(--bad-fg);
+    border-color: var(--bad-border);
+    display: block;
+  }
+
+  .status.info {
+    background: var(--info-bg);
+    color: var(--info-fg);
+    border-color: var(--info-border);
+    display: block;
+  }
+
+  .table-wrap {
+    max-height: 300px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-top: 10px;
+  }
+
+  table.list {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13px;
+  }
+
+  table.list th,
+  table.list td {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  table.list thead th {
+    position: sticky;
+    top: 0;
+    background: #f9fafb;
+  }
+
+  table.list td.n,
+  table.list th.n {
+    text-align: right;
+  }
+
+  .meta {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 2px 14px;
+    font-size: 14px;
+    margin-top: 10px;
+  }
+
+  .meta span:nth-child(odd) {
+    color: var(--muted);
+  }
+
+  .hint {
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+
+  .fields2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    max-width: 620px;
+  }
+
+  .field-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .field-label input[type="text"] {
+    display: block;
+    width: 100%;
+    margin-top: 4px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    font-size: 14px;
+    color: var(--text);
+  }
+
+  .nav {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+
+  .nav select {
+    font-size: 14px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    min-width: 300px;
+  }
+
+  .nav button {
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: white;
+    cursor: pointer;
+    font-size: 14px;
+  }
+
+  .nav button:disabled {
+    opacity: .4;
+    cursor: default;
+  }
+
+  .review-grid {
+    display: grid;
+    grid-template-columns: 440px minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  @media (max-width: 1000px) {
+    .review-grid {
+      grid-template-columns: 1fr;
     }
+  }
 
-    body {
-      margin: 0;
-      padding: 24px;
-      background: #f3f5f8;
-      color: #202938;
-      font-family: Arial, sans-serif;
-    }
+  table.att {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 12.5px;
+    margin-top: 6px;
+  }
 
-    .container {
-      max-width: 1200px;
-      margin: auto;
-    }
+  table.att th {
+    background: #e8eef4;
+    font-weight: 600;
+    padding: 4px;
+    border: 1px solid #c9d2dd;
+  }
 
-    h1 {
-      margin-bottom: 24px;
-      color: #183153;
-    }
+  table.att td {
+    border: 1px solid #c9d2dd;
+    padding: 3px;
+    text-align: center;
+    vertical-align: top;
+  }
 
-    h2, h3 {
-      color: #183153;
-    }
+  table.att td.kw {
+    background: #e8eef4;
+    font-weight: 600;
+    vertical-align: middle;
+  }
 
-    .card {
-      background: white;
-      border: 1px solid #dce2e9;
-      border-radius: 12px;
-      padding: 22px;
-      margin-bottom: 20px;
-      box-shadow: 0 2px 8px rgba(0,0,0,.04);
-    }
+  table.att td.off {
+    background: #efefef;
+    color: #a0a0a0;
+  }
 
-    label {
-      display: block;
-      margin: 12px 0 6px;
-      font-weight: 600;
-    }
+  table.att .d {
+    display: block;
+    font-size: 11px;
+    color: #555;
+  }
 
-    input, select {
-      padding: 10px;
-      border: 1px solid #cbd3dd;
-      border-radius: 6px;
-      font-size: 15px;
-      max-width: 100%;
-    }
+  table.att select {
+    width: 100%;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 2px 0;
+    border: 1px solid #d5dbe3;
+    border-radius: 4px;
+    text-align: center;
+  }
 
-    input[type="file"] {
-      width: 100%;
-    }
+  table.att select.miss {
+    background: #fff6e0;
+    border-color: #f0d48a;
+  }
 
-    button {
-      border: 0;
-      border-radius: 7px;
-      padding: 11px 17px;
-      margin: 5px 5px 5px 0;
-      cursor: pointer;
-      background: #e6ebf2;
-      color: #183153;
-      font-weight: 600;
-    }
+  table.att select.fz {
+    color: #b00000;
+  }
 
-    button.primary {
-      background: #1769aa;
-      color: white;
-    }
+  table.att select.changed {
+    outline: 2px solid #2563eb;
+  }
 
-    button:disabled {
-      opacity: .45;
-      cursor: not-allowed;
-    }
+  .sum {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-top: 12px;
+    font-size: 12.5px;
+  }
 
-    .hidden {
-      display: none !important;
-    }
+  .sum div {
+    background: #f4f6f9;
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
 
-    .status {
-      padding: 10px;
-      margin-top: 12px;
-      border-radius: 6px;
-    }
+  .sum b {
+    display: block;
+    font-size: 15px;
+  }
 
-    .status.ok {
-      background: #e5f6eb;
-      color: #176534;
-    }
+  .docx-render-box {
+    max-height: 1150px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #e2e5ea;
+    padding: 16px 0;
+    min-height: 300px;
+  }
 
-    .status.bad, .error {
-      background: #fde9e9;
-      color: #9c2020;
-      padding: 10px;
-    }
+  .docx-render-box .docx-wrapper {
+    background: transparent;
+    padding: 0;
+  }
 
-    .status.info {
-      background: #e8f1fb;
-      color: #20517d;
-    }
+  .docx-render-box .docx-wrapper > section.docx {
+    box-shadow: 0 1px 4px rgba(0,0,0,.18);
+    margin: 0 auto 16px;
+  }
 
-    .hint {
-      color: #687588;
-      font-size: 14px;
-    }
+  .btn {
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: 14px;
+    cursor: pointer;
+  }
 
-    .fields {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 14px;
-    }
+  .btn.primary {
+    background: var(--accent);
+    color: white;
+  }
 
-    .fields input {
-      width: 100%;
-    }
+  .btn.primary:hover {
+    background: var(--accent-dark);
+  }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 14px;
-      background: white;
-    }
+  .btn:disabled {
+    opacity: .5;
+    cursor: default;
+  }
 
-    th, td {
-      border: 1px solid #dce2e9;
-      padding: 9px;
-      text-align: left;
-    }
+  .hidden {
+    display: none;
+  }
 
-    th {
-      background: #edf2f7;
-    }
-
-    td select {
-      width: 100%;
-    }
-
-    .sum {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-      gap: 10px;
-    }
-
-    .sum div {
-      padding: 12px;
-      border: 1px solid #dce2e9;
-      border-radius: 8px;
-      background: #f8fafc;
-    }
-
-    .sum b {
-      display: block;
-      font-size: 21px;
-      margin-top: 6px;
-    }
-
-    #previewBox {
-      min-height: 300px;
-      overflow: auto;
-      background: #e1e5e9;
-      padding: 20px;
-      border-radius: 8px;
-    }
-
-    #previewBox .docx-wrapper {
-      background: #e1e5e9 !important;
-      padding: 15px !important;
-    }
-
-    #previewBox .docx {
-      margin: 0 auto 20px !important;
-      box-shadow: 0 2px 8px rgba(0,0,0,.15);
-    }
-
-    @media(max-width: 650px) {
-      body {
-        padding: 10px;
-      }
-
-      .card {
-        padding: 14px;
-      }
-    }
-  </style>
+  .resetlink {
+    font-size: 12.5px;
+    color: var(--info-fg);
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+</style>
 </head>
 
 <body>
-<div class="container">
 
-  <h1>Anwesenheitsmeldungen je Teilnehmer</h1>
+<header>
+  <h1>📋 Anwesenheitsmeldungen je Teilnehmer</h1>
+  <p>
+    Läuft komplett lokal auf diesem Rechner – keine Teilnehmerdaten verlassen diesen Rechner.
+    Aus der BA-Anwesenheitsliste entsteht pro Teilnehmer ein eigenes Word-Dokument
+    mit Unterschrift/Stempel Träger und Gegenzeichnung Teilnehmer.
+  </p>
+</header>
+
+<main>
 
   <section class="card">
-    <h2>1. Excel-Datei laden</h2>
+    <h2><span class="step-num">1</span>Anwesenheitsliste hochladen</h2>
+    <p class="hint">
+      BA-Anwesenheitsliste (.xlsm, .xlsx) mit den Blättern „1. Maßnahmemonat M1“, „M2“ …
+    </p>
 
-    <label for="excelInput">Excel-Anwesenheitsliste auswählen</label>
-    <input
-      type="file"
-      id="excelInput"
-      accept=".xlsx,.xls,.xlsm"
-    >
+    <input type="file" id="excelInput" accept=".xlsm,.xlsx,.xls" />
 
-    <div id="excelStatus" class="status info">
-      Bitte zuerst deine Excel-Datei auswählen.
-    </div>
-
+    <div id="excelStatus" class="status"></div>
     <div id="overview"></div>
   </section>
 
-  <section id="step2" class="card hidden">
-    <h2>2. Allgemeine Angaben</h2>
+  <section class="card hidden" id="step2">
+    <h2><span class="step-num">2</span>Angaben für alle Teilnehmer</h2>
+    <p class="hint">Optional. Leer lassen = wird handschriftlich ausgefüllt.</p>
 
-    <div class="fields">
+    <div class="fields2">
+      <label class="field-label">
+        Ort (Unterschriftszeile)
+        <input type="text" id="ortInput" placeholder="z. B. Wilhelmshaven" />
+      </label>
+
+      <label class="field-label">
+        Datum (Unterschriftszeile)
+        <input type="text" id="datumInput" placeholder="z. B. 11.12.2026" />
+      </label>
+
+      <label class="field-label">
+        Umfang je Maßnahmetag
+        <input type="text" id="umfangInput" value="8UE/6h" />
+      </label>
+    </div>
+  </section>
+
+  <section class="card hidden" id="step3">
+    <h2><span class="step-num">3</span>Teilnehmer einzeln prüfen und korrigieren</h2>
+
+    <div class="nav">
+      <button id="prevBtn" title="Vorheriger Teilnehmer">◀</button>
+      <select id="participantSelect"></select>
+      <button id="nextBtn" title="Nächster Teilnehmer">▶</button>
+    </div>
+
+    <div class="review-grid">
       <div>
-        <label for="ortInput">Ort</label>
-        <input id="ortInput" type="text" placeholder="Ort">
+        <label class="field-label">
+          Rechnungsnummer (erscheint als „Anlage zur Rechnung Nr.“)
+          <input type="text" id="rechnungInput" placeholder="leer = Linie zum Ausfüllen" />
+        </label>
+
+        <div class="hint">
+          Anwesenheit – Korrekturen gelten nur für dieses Dokument,
+          die Excel-Datei bleibt unverändert.
+        </div>
+
+        <div id="attGrid"></div>
+        <div id="sumBox"></div>
+        <div id="tnStatus" class="status"></div>
       </div>
 
       <div>
-        <label for="datumInput">Datum</label>
-        <input id="datumInput" type="date">
-      </div>
+        <div id="previewBox" class="docx-render-box"></div>
 
-      <div>
-        <label for="umfangInput">Unterrichtsumfang</label>
-        <input id="umfangInput" type="text" value="8UE/6h">
-      </div>
+        <div style="margin-top:12px;">
+          <button class="btn primary" id="singleBtn">
+            ⬇ Dieses Dokument herunterladen
+          </button>
+        </div>
 
-      <div>
-        <label for="rechnungInput">Rechnungsnummer</label>
-        <input id="rechnungInput" type="text">
+        <div id="singleResult"></div>
       </div>
     </div>
   </section>
 
-  <section id="step3" class="card hidden">
-    <h2>3. Teilnehmer auswählen</h2>
+  <section class="card hidden" id="step4">
+    <h2><span class="step-num">4</span>Alle Teilnehmer exportieren</h2>
+    <p class="hint">
+      Ein Word-Dokument pro Teilnehmer, gesammelt in einer ZIP-Datei.
+    </p>
 
-    <label for="participantSelect">Teilnehmer</label>
-    <select id="participantSelect" style="width:100%"></select>
+    <button class="btn primary" id="exportAllBtn">
+      📦 Alle als ZIP exportieren
+    </button>
 
-    <div style="margin-top:15px">
-      <button id="prevBtn">← Vorheriger</button>
-      <button id="nextBtn">Nächster →</button>
-    </div>
-
-    <h3>Anwesenheit bearbeiten</h3>
-    <div id="attGrid"></div>
-
-    <h3>Zusammenfassung</h3>
-    <div id="sumBox"></div>
-
-    <div id="tnStatus"></div>
+    <div id="exportResult"></div>
   </section>
 
-  <section id="step4" class="card hidden">
-    <h2>4. Word-Vorschau</h2>
+</main>
 
-    <div id="previewBox">
-      Die Word-Vorschau wird hier angezeigt.
-    </div>
+<!--
+  ALLE BIBLIOTHEKEN WERDEN AUSSCHLIESSLICH LOKAL GELADEN.
+  Keine CDN-Adressen, keine Internet-Fallbacks.
+-->
 
-    <div style="margin-top:18px">
-      <button id="singleBtn" class="primary">
-        Einzelnes Word-Dokument exportieren
-      </button>
+<script src="./libs/xlsx.full.min.js"></script>
+<script src="./libs/jszip.min.js"></script>
+<script src="./libs/docx-preview.min.js"></script>
 
-      <button id="exportAllBtn" class="primary">
-        Alle als ZIP exportieren
-      </button>
-    </div>
-
-    <p id="exportResult" class="hint"></p>
-  </section>
-
-</div>
-
-<!-- Excel-Bibliothek -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-
-<!-- ZIP-Bibliothek -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-
-<!-- Original-Word-Vorschau -->
-<script src="https://unpkg.com/docx-preview@0.3.6/dist/docx-preview.min.js"></script>
-
-<!-- Vorschau-Bibliothek für app.js verfügbar machen -->
+<!-- docx-preview und docx verwenden beide den Namen "docx".
+     Deshalb wird die Vorschau-Bibliothek vorher separat gespeichert. -->
 <script>
-  window.docxPreview = window.docxPreview || window.docx;
+  window.docxPreview = window.docx;
+  window.docx = undefined;
 </script>
 
-<!-- Anwendungslogik -->
-<script src="app.js"></script>
+<script src="./libs/docx.iife.js"></script>
+
+<!-- Bibliotheken prüfen und danach app.js laden -->
+<script>
+(function () {
+  const statusElement = document.getElementById("excelStatus");
+
+  function showLibraryError(message) {
+    statusElement.textContent = message;
+    statusElement.className = "status bad";
+    console.error(message);
+  }
+
+  const errors = [];
+
+  if (!window.XLSX) {
+    errors.push("libs/xlsx.full.min.js wurde nicht geladen.");
+  } else if (typeof window.XLSX.read !== "function") {
+    errors.push("XLSX.read ist nicht vorhanden. Bitte die richtige SheetJS-Datei prüfen.");
+  }
+
+  if (!window.JSZip) {
+    errors.push("libs/jszip.min.js wurde nicht geladen.");
+  } else if (typeof window.JSZip.loadAsync !== "function") {
+    errors.push("Die geladene JSZip-Datei ist ungültig oder unvollständig.");
+  }
+
+  if (!window.docxPreview || typeof window.docxPreview.renderAsync !== "function") {
+    errors.push("libs/docx-preview.min.js wurde nicht korrekt geladen.");
+  }
+
+  if (!window.docx || !window.docx.Packer) {
+    errors.push("libs/docx.iife.js wurde nicht korrekt geladen.");
+  }
+
+  if (errors.length > 0) {
+    showLibraryError(
+      "Die App konnte nicht gestartet werden:\n" + errors.join(" ")
+    );
+    return;
+  }
+
+  const appScript = document.createElement("script");
+  appScript.src = "./app.js";
+
+  appScript.onload = function () {
+    console.log("Alle lokalen Bibliotheken und app.js wurden geladen.");
+  };
+
+  appScript.onerror = function () {
+    showLibraryError("app.js konnte nicht geladen werden.");
+  };
+
+  document.body.appendChild(appScript);
+})();
+</script>
 
 </body>
 </html>
